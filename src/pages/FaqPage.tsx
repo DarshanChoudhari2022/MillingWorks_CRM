@@ -6,21 +6,19 @@ import type { FaqGroup } from '../content/faqs'
 import { PageHero } from '../components/ui/PageHero'
 
 const groupOrder: FaqGroup[] = [
-  'Outsourcing',
-  'Our Facilities',
-  'Pricing',
+  'About Our Lab',
+  'Delivery & Communication',
   'Case Submission',
   'Payments',
-  'Sampling',
+  'Replacements & Sampling',
 ]
 
 const groupDescriptions: Record<FaqGroup, string> = {
-  'Outsourcing': 'Questions about outsourcing laboratory functions, our approach and compliance with UK standards.',
-  'Our Facilities': 'Information about working environments, team structure and dedicated arrangements.',
-  'Pricing': 'How our pricing works and what to expect for seat and resource costs.',
-  'Case Submission': 'Delivery timelines, communication channels and how to send digital case work.',
-  'Payments': 'Credit terms, invoicing and our policy on unused restorations.',
-  'Sampling': 'Our no-obligation trial policy before committing to an ongoing arrangement.',
+  'About Our Lab': 'Learn more about MillingWorks, our history, scale and quality accreditations.',
+  'Delivery & Communication': 'Turnaround times, courier arrangements and communication channels.',
+  'Case Submission': 'Submitting digital scans, case prescriptions and reviewing digital wax-ups.',
+  'Payments': 'Credit terms, invoicing procedures and payment methods.',
+  'Replacements & Sampling': 'Our remake policy and trial terms for new clinical partners.',
 }
 
 export function FaqPage(): JSX.Element {
@@ -36,7 +34,7 @@ export function FaqPage(): JSX.Element {
         className="page-hero--faq"
         eyebrow="Useful answers"
         title="Frequently Asked Questions"
-        summary="Straightforward information about outsourcing, laboratory services, case submission, delivery and pricing."
+        summary="Straightforward information about laboratory services, turnaround times, case submission, delivery and pricing."
       />
       {grouped.map(({ group, description, items }) => (
         <section key={group} className="section shell faq-layout">

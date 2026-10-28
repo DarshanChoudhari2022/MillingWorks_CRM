@@ -13,9 +13,9 @@ export function SiteFooter(): JSX.Element {
           </Link>
         </div>
         <small>
-          Powered by{' '}
-          <a href="https://bracketdex.com" target="_blank" rel="noreferrer">
-            bracketdex.com
+          Developed and Managed by{' '}
+          <a href="https://www.bracketdex.com/" target="_blank" rel="noreferrer">
+            Bracketdex
           </a>
         </small>
       </div>
