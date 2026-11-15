@@ -1,77 +1,31 @@
-import { useEffect, type JSX } from 'react'
-import { company } from '../../content/company'
-import type { ServiceMetadata } from '../../content/routeMetadata'
+import { useEffect } from 'react'
+import { useLocation } from 'react-router-dom'
+import { getPageSeo } from '../../content/routeMetadata'
 
-const SITE_URL = 'https://millingworks-lovat.vercel.app'
-
-interface ManagedMeta {
-  element: HTMLMetaElement
-  existed: boolean
-  previousContent: string
+function escapeHtml(value: string): string {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 }
 
-function setMeta(selector: string, attributes: Record<string, string>, content: string): ManagedMeta {
-  let element = document.head.querySelector<HTMLMetaElement>(selector)
-  const existed = Boolean(element)
-  const previousContent = element?.content ?? ''
-  if (!element) {
-    element = document.createElement('meta')
-    Object.entries(attributes).forEach(([name, value]) => element?.setAttribute(name, value))
-    document.head.append(element)
-  }
-  element.content = content
-  return { element, existed, previousContent }
+export function renderPageHead(pathname: string): string {
+  const { title, tags, canonical, schema } = getPageSeo(pathname)
+  return [
+    `<title data-page-seo>${escapeHtml(title)}</title>`,
+    ...Object.entries(tags).map(([attribute, content]) =>
+      `<meta data-page-seo ${attribute} content="${escapeHtml(content)}" />`),
+    canonical && `<link data-page-seo rel="canonical" href="${escapeHtml(canonical)}" />`,
+    schema && `<script data-page-seo type="application/ld+json">${JSON.stringify(schema).replaceAll('<', '\u005cu003c')}</script>`,
+  ].filter(Boolean).join('\n    ')
 }
 
-export function RouteMetadata({ metadata }: { metadata: ServiceMetadata }): JSX.Element | null {
+export function RouteMetadata(): null {
+  const { pathname } = useLocation()
+
   useEffect(() => {
-    const previousTitle = document.title
-    const canonicalUrl = `${SITE_URL}${metadata.canonicalPath}`
-    document.title = metadata.title
-
-    const managed = [
-      setMeta('meta[name="description"]', { name: 'description' }, metadata.description),
-      setMeta('meta[name="keywords"]', { name: 'keywords' }, metadata.keywords),
-      setMeta('meta[property="og:title"]', { property: 'og:title' }, metadata.title),
-      setMeta('meta[property="og:description"]', { property: 'og:description' }, metadata.description),
-      setMeta('meta[property="og:url"]', { property: 'og:url' }, canonicalUrl),
-    ]
-
-    let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]')
-    const canonicalExisted = Boolean(canonical)
-    const previousCanonical = canonical?.href ?? ''
-    if (!canonical) {
-      canonical = document.createElement('link')
-      canonical.rel = 'canonical'
-      document.head.append(canonical)
-    }
-    canonical.href = canonicalUrl
-
-    const schema = document.createElement('script')
-    schema.type = 'application/ld+json'
-    schema.dataset.routeMetadata = 'true'
-    schema.text = JSON.stringify({
-      '@context': 'https://schema.org',
-      '@type': 'Service',
-      name: metadata.serviceType,
-      description: metadata.description,
-      url: canonicalUrl,
-      provider: { '@type': 'Organization', name: company.name, email: company.email, telephone: company.phoneDisplay },
-      areaServed: ['United Kingdom', 'Europe'],
-    })
-    document.head.append(schema)
-
-    return () => {
-      document.title = previousTitle
-      managed.forEach(({ element, existed, previousContent }) => {
-        if (existed) element.content = previousContent
-        else element.remove()
-      })
-      if (canonicalExisted && canonical) canonical.href = previousCanonical
-      else canonical?.remove()
-      schema.remove()
-    }
-  }, [metadata])
+    const template = document.createElement('template')
+    template.innerHTML = renderPageHead(pathname)
+    document.head.querySelectorAll('[data-page-seo]').forEach((element) => element.remove())
+    document.head.append(template.content)
+  }, [pathname])
 
   return null
 }

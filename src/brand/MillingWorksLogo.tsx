@@ -1,4 +1,4 @@
-const markUrl = new URL('../assets/milling-works-mark.png', import.meta.url).href
+import markUrl from '../assets/milling-works-mark.png'
 
 export interface MillingWorksLogoProps {
   compact?: boolean

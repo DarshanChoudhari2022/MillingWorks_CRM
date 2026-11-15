@@ -1686,9 +1686,16 @@ a:hover .brand-logo--inverse .brand-logo__wordmark { color: var(--white) !import
   .process-steps__icon { margin-bottom: 22px; }
 
   .site-footer__grid { grid-template-columns: 1fr; gap: 36px; }
-  .site-footer__inner { flex-direction: column; align-items: center; text-align: center; }
+  .site-footer { padding-block: 24px; }
+  .site-footer .site-footer__inner {
+    width: min(calc(100% - 136px), var(--shell));
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    text-align: center;
+  }
   .site-footer__brand-only { justify-content: center; }
-  .site-footer small { text-align: center; }
+  .site-footer small { max-width: 100%; text-align: center; }
   .whatsapp-button { right: 14px; bottom: 14px; width: 48px; height: 48px; }
   .chatbot__launcher { right: 14px; bottom: 70px; width: 46px; height: 46px; }
   .chatbot__dialog { right: 10px; bottom: 82px; width: calc(100vw - 20px); max-height: calc(100dvh - 100px); border-radius: 22px; }
@@ -2041,7 +2048,15 @@ a:hover .brand-logo--inverse .brand-logo__wordmark { color: var(--white) !import
 .editorial-list article > span { color: var(--blue-deep); font-size: .75rem; }
 .editorial-list h3 { margin: 0; font-size: 1.4rem; font-weight: 500; letter-spacing: -.035em; }
 .editorial-list p { margin: 0; color: var(--muted); }
-.service-closing { color: var(--navy); }
+.service-closing {
+  display: grid;
+  justify-items: start;
+  gap: 20px;
+  padding-block: clamp(56px, 9vw, 120px);
+  color: var(--navy);
+}
+.service-closing > p { margin: 0; color: var(--muted); }
+.service-closing h2 { line-height: 1.08; }
 
 @media (max-width: 900px) {
   .editorial-hero { width: min(calc(100% - 20px), 680px); min-height: 780px; border-radius: 34px 34px 22px 22px; }
@@ -2081,6 +2096,8 @@ a:hover .brand-logo--inverse .brand-logo__wordmark { color: var(--white) !import
   .home-workflow li p { grid-column: 2; }
   .workflow-band li { display: block; }
   .workflow-band li h3 { margin-bottom: 8px; }
+  .service-closing { padding-block: 48px 64px; }
+  .service-closing h2 { max-width: 22ch; font-size: clamp(2.15rem, 8vw, 2.9rem); }
   .editorial-list article { grid-template-columns: 42px 1fr; gap: 18px; }
   .editorial-list article p { grid-column: 2; }
 }

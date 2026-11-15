@@ -2,17 +2,14 @@ import { ArrowRight, ArrowUpRight } from '@phosphor-icons/react'
 import type { JSX } from 'react'
 import { Link } from 'react-router-dom'
 import homeHero from '../assets/hero-center-lab.webp'
-import { RouteMetadata } from '../components/seo/RouteMetadata'
 import { EditorialHero } from '../components/ui/EditorialHero'
 import { ServiceWorkflow } from '../components/ui/ServiceWorkflow'
 import { TrustSignalStrip } from '../components/ui/TrustSignalStrip'
 import { WhyMillingWorks } from '../components/ui/WhyMillingWorks'
 import { labCapabilities, productionWorkflow } from '../content/expansion'
-import { fullServiceMetadata } from '../content/routeMetadata'
 
 export function FullServiceDentalLabPage(): JSX.Element {
   return <>
-    <RouteMetadata metadata={fullServiceMetadata} />
     <EditorialHero
       eyebrow="Full-service dental laboratory"
       title="Production support across the complete case journey"
