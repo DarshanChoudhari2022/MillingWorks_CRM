@@ -93,9 +93,9 @@ function ContactSummary({ entry, agent, agentLabel }: { entry: Contact; agent?: 
   </dl>
 }
 
-export function LeadDetails({ lead, data, edit, save, busy, showCustomer }: Actions & { lead: Lead; data: Workspace; edit: () => void; showCustomer: (customer: Customer) => void }) {
+export function LeadDetails({ lead, data, linkedCustomer, edit, save, busy, showCustomer }: Actions & { lead: Lead; data: Workspace; linkedCustomer: Customer | null; edit: () => void; showCustomer: (customer: Customer) => void }) {
   const [confirm, setConfirm] = useState(false)
-  const customer = data.customers.find((item) => item.lead_id === lead.id)
+  const customer = linkedCustomer ?? data.customers.find((item) => item.lead_id === lead.id)
   return <>
     <LeadTag stage={lead.stage} />
     <ContactSummary entry={lead} agent={data.members.find((item) => item.id === lead.agent_id)?.name} agentLabel="Assigned agent" />

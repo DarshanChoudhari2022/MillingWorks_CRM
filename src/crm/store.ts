@@ -1,6 +1,6 @@
 import { createClient, FunctionsHttpError } from '@supabase/supabase-js'
 import { applyDemo, demoMembers, demoView } from './demo'
-import { contactDetails, dateKey, openLead, type Command, type Line, type Member, type Stage, type Workspace } from './model'
+import { contactDetails, dateKey, openLead, total, type Command, type Customer, type Lead, type Member, type Stage, type Workspace } from './model'
 
 const url = import.meta.env.VITE_SUPABASE_URL?.trim()
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
@@ -19,46 +19,54 @@ function ensureSuccess({ error }: { error: { message: string } | null }) {
   if (error) throw new Error(error.message)
 }
 
-export async function currentMember(): Promise<Member | null> {
+export type WorkspaceSession = { member: Member; overview?: OverviewSummary; members?: Member[] }
+
+export async function currentSession(includeOverview: boolean): Promise<WorkspaceSession | null> {
   if (isDemo) {
     const id = localStorage.getItem(demoSessionKey) ?? demoMembers[0].id
-    return demoView(demoMembers[0]).members.find((member) => member.id === id) ?? null
+    const member = demoView(demoMembers[0]).members.find((member) => member.id === id)
+    return member ? { member } : null
   }
   if (!supabase) throw new Error(configurationError)
   const response = await supabase.auth.getSession()
   ensureSuccess(response)
   const { session } = response.data
   if (!session) return null
-  return readMember(session.user.id)
+  return enterWorkspace(session.user.id, includeOverview)
 }
 
-async function readMember(id: string): Promise<Member> {
-  const member = check(await supabase!.from('crm_members').select('id,name,email,role').eq('id', id).maybeSingle())
-  if (!member) {
-    await supabase!.auth.signOut({ scope: 'local' })
-    throw new Error('Your account needs a CRM role. Contact your administrator.')
+async function enterWorkspace(id: string, includeOverview: boolean): Promise<WorkspaceSession> {
+  const client = supabase!
+  const initial = includeOverview
+    ? check(await client.rpc('crm_enter_workspace', { local_day: dateKey() })) as WorkspaceSession | null
+    : null
+  if (initial?.member.id === id) return initial
+  if (!includeOverview) {
+    const member = check(await client.from('crm_members').select('id,name,email,role').eq('id', id).maybeSingle()) as Member | null
+    if (member) return { member }
   }
-  return member as Member
+  await client.auth.signOut({ scope: 'local' })
+  throw new Error('Your account needs a CRM role. Contact your administrator.')
 }
 
-export function onSessionEnded(callback: () => void) {
-  const subscription = supabase?.auth.onAuthStateChange((event) => {
-    if (event === 'SIGNED_OUT') callback()
+export function onSessionChange(callback: (userId: string | null) => void) {
+  const subscription = supabase?.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') callback(session?.user.id ?? null)
   }).data.subscription
   return () => subscription?.unsubscribe()
 }
 
 export async function demoLogin(id: string) {
   localStorage.setItem(demoSessionKey, id)
-  return currentMember()
+  return currentSession(false)
 }
 
-export async function login(email: string, password: string) {
+export async function login(email: string, password: string, includeOverview: boolean) {
   if (!supabase) throw new Error(configurationError)
   const response = await supabase.auth.signInWithPassword({ email, password })
   ensureSuccess(response)
   if (!response.data.user) throw new Error('Sign-in did not return an account.')
-  return readMember(response.data.user.id)
+  return enterWorkspace(response.data.user.id, includeOverview)
 }
 
 export async function logout() {
@@ -103,84 +111,137 @@ export const pipelineStages = ['new', 'contacted', 'qualified'] as const satisfi
 export type Overview = { pipeline: number[]; customerCount: number; dueCount: number; data: Workspace }
 export type Finance = { received: number; outstanding: number }
 const emptyWorkspace: Workspace = { members: [], leads: [], customers: [], documents: [], payments: [] }
-const inFlight = new Map<string, Promise<Workspace | Overview | Finance>>()
-
-function share<T extends Workspace | Overview | Finance>(key: string, load: () => Promise<T>): Promise<T> {
-  const pending = inFlight.get(key)
-  if (pending) return pending as Promise<T>
-  const result = load().finally(() => {
-    if (inFlight.get(key) === result) inFlight.delete(key)
-  })
-  inFlight.set(key, result)
-  return result
+const freshnessMs = 30_000
+const screenTables: Record<string, readonly (keyof Workspace)[]> = {
+  '/': ['members'],
+  '/leads': ['members', 'leads'],
+  '/customers': ['members', 'customers'],
+  '/billing': ['customers', 'documents', 'payments'],
+  '/reports': ['members', 'leads', 'customers', 'documents', 'payments'],
+  '/team': ['members'],
 }
 
-export function loadOverview(member: Member): Promise<Overview> {
-  return share(member.id + '/overview', async () => {
-    const today = dateKey()
-    if (isDemo) {
-      const data = demoView(member)
-      return {
-        data, customerCount: data.customers.length,
-        pipeline: pipelineStages.map((stage) => data.leads.filter((lead) => lead.stage === stage).length),
-        dueCount: data.leads.filter((lead) => openLead(lead) && lead.follow_up && lead.follow_up <= today).length,
-      }
-    }
-    const client = supabase!
-    const leadCount = () => client.from(tables.leads).select('id', { count: 'exact', head: true })
-    const count = async (request: PromiseLike<{ count: number | null; error: { message: string } | null }>) => {
-      const response = await request
-      ensureSuccess(response)
-      return response.count ?? 0
-    }
-    const [pipeline, customerCount, dueCount, leads, customers, members] = await Promise.all([
-      Promise.all(pipelineStages.map((stage) => count(leadCount().eq('stage', stage)))),
-      count(client.from(tables.customers).select('id', { count: 'exact', head: true })),
-      count(leadCount().in('stage', pipelineStages).lte('follow_up', today)),
-      client.from(tables.leads).select('*').in('stage', pipelineStages).not('follow_up', 'is', null).order('follow_up').order('id').limit(3).then(check),
-      client.from(tables.customers).select('*').order('created_at', { ascending: false }).order('id').limit(4).then(check),
-      member.role === 'agent' ? [member] : rows('members'),
-    ])
-    return { pipeline, customerCount, dueCount, data: { ...emptyWorkspace, members, leads: leads ?? [], customers: customers ?? [] } }
-  })
+function resource<T>(fetch: () => Promise<T>, initial?: T) {
+  let value = initial
+  let expires = initial === undefined ? 0 : Date.now() + freshnessMs
+  let pending: Promise<T> | undefined
+  return {
+    peek: () => value,
+    load() {
+      if (value !== undefined && Date.now() < expires) return Promise.resolve(value)
+      if (pending) return pending
+      const shared = fetch().then((result) => {
+        if (pending === shared) {
+          value = result
+          expires = Date.now() + freshnessMs
+        }
+        return result
+      }).finally(() => {
+        if (pending === shared) pending = undefined
+      })
+      pending = shared
+      return shared
+    },
+    invalidate() {
+      expires = 0
+      pending = undefined
+    },
+  }
 }
 
-export function loadWorkspace(member: Member, screen: string): Promise<Workspace> {
-  return share(member.id + '/screen' + screen, () => readWorkspace(member, screen))
-}
+type OverviewSummary = Omit<Overview, 'data'> & Pick<Workspace, 'leads' | 'customers'>
 
-async function readWorkspace(member: Member, screen: string): Promise<Workspace> {
-  if (isDemo) return demoView(member)
+export function createWorkspace(member: Member, initial?: WorkspaceSession) {
   const staff = member.role !== 'agent'
-  const reporting = screen === '/reports'
-  const billing = staff && ['/billing', '/customers', '/reports'].includes(screen)
-  const [members, leads, customers, documents, payments] = await Promise.all([
-    staff ? rows('members') : [member],
-    reporting || screen === '/leads' ? rows('leads') : [],
-    ['/leads', '/customers', '/billing', '/reports'].includes(screen) ? rows('customers') : [],
-    billing ? rows('documents') : [],
-    billing ? rows('payments') : [],
-  ])
-  return { members, leads, customers, documents, payments }
-}
-
-export function loadFinance(member: Member): Promise<Finance> {
-  return share(member.id + '/finance', async () => {
-    const data = isDemo ? demoView(member) : null
-    const [invoices, payments] = data ? [data.documents.filter((doc) => doc.kind === 'invoice'), data.payments] : await Promise.all([
-      readPages<{ id: string; items: Line[] }>((cursor) => {
-        const query = supabase!.from(tables.documents).select('id,items').eq('kind', 'invoice').order('id').limit(250)
-        return cursor ? query.gt('id', cursor) : query
-      }),
-      readPages<{ id: string; amount: number }>((cursor) => {
-        const query = supabase!.from(tables.payments).select('id,amount').order('id').limit(250)
-        return cursor ? query.gt('id', cursor) : query
-      }),
-    ])
-    const received = payments.reduce((sum, payment) => sum + payment.amount, 0)
-    const invoiced = invoices.reduce((sum, doc) => sum + doc.items.reduce((amount, line) => amount + line.rate * line.quantity, 0), 0)
+  const read = <K extends keyof Workspace>(table: K, records?: Workspace[K]) => resource(async () => {
+    if (isDemo) return demoView(member)[table]
+    if (!staff && table === 'members') return [member] as Workspace[K]
+    if (!staff && (table === 'documents' || table === 'payments')) return [] as Workspace[K]
+    return rows(table)
+  }, records)
+  const collections = {
+    members: read('members', initial?.members), leads: read('leads'), customers: read('customers'),
+    documents: read('documents'), payments: read('payments'),
+  }
+  const summary = resource<OverviewSummary>(async () => {
+    const today = dateKey()
+    if (!isDemo) return check(await supabase!.rpc('crm_overview', { local_day: today })) as OverviewSummary
+    const data = demoView(member)
+    return {
+      pipeline: pipelineStages.map((stage) => data.leads.filter((lead) => lead.stage === stage).length),
+      customerCount: data.customers.length,
+      dueCount: data.leads.filter((lead) => openLead(lead) && lead.follow_up && lead.follow_up <= today).length,
+      leads: data.leads,
+      customers: data.customers,
+    }
+  }, initial?.overview)
+  const finance = resource<Finance>(async () => {
+    if (!staff) return { received: 0, outstanding: 0 }
+    if (!isDemo) return check(await supabase!.rpc('crm_finance_summary')) as Finance
+    const data = demoView(member)
+    const received = data.payments.reduce((sum, payment) => sum + payment.amount, 0)
+    const invoiced = data.documents.filter((doc) => doc.kind === 'invoice').reduce((sum, doc) => sum + total(doc), 0)
     return { received, outstanding: invoiced - received }
   })
+
+  return {
+    snapshot(screen: string): { data: Workspace; overview?: Overview } | undefined {
+      const required = screenTables[screen] ?? []
+      const data = { ...emptyWorkspace }
+      for (const table of required) {
+        const records = collections[table].peek()
+        if (records === undefined) return
+        Object.assign(data, { [table]: records })
+      }
+      if (screen !== '/') return { data }
+      const overview = summary.peek()
+      if (!overview) return
+      data.leads = overview.leads
+      data.customers = overview.customers
+      return { data, overview: { ...overview, data } }
+    },
+    load(screen: string) {
+      const required = screenTables[screen] ?? []
+      const requests: Promise<unknown>[] = required.map((table) => collections[table].load())
+      if (screen === '/') requests.push(summary.load())
+      return Promise.all(requests)
+    },
+    finance,
+    invalidate(command: Command) {
+      switch (command.type) {
+        case 'saveLead':
+          collections.leads.invalidate()
+          summary.invalidate()
+          break
+        case 'convertLead':
+          collections.leads.invalidate()
+          collections.customers.invalidate()
+          summary.invalidate()
+          break
+        case 'saveCustomer':
+          collections.customers.invalidate()
+          summary.invalidate()
+          break
+        case 'createDocument':
+        case 'invoiceQuote':
+          collections.documents.invalidate()
+          finance.invalidate()
+          break
+        case 'recordPayment':
+          collections.payments.invalidate()
+          finance.invalidate()
+          break
+        case 'setStaffRole':
+          collections.members.invalidate()
+          break
+      }
+    },
+  }
+}
+
+export async function loadLinkedCustomer(member: Member, lead: Lead): Promise<Customer | null> {
+  if (isDemo) return demoView(member).customers.find((customer) => customer.lead_id === lead.id) ?? null
+  return check(await supabase!.from(tables.customers).select('*').eq('lead_id', lead.id).maybeSingle()) as Customer | null
 }
 
 export async function loadCustomerBilling(customer: string): Promise<Pick<Workspace, 'documents' | 'payments'>> {
@@ -225,8 +286,5 @@ export async function execute(member: Member, command: Command) {
     case 'setStaffRole':
       check(await client.rpc('crm_set_staff_role', { member_key: command.id, new_role: command.role }))
       break
-  }
-  for (const key of inFlight.keys()) {
-    if (key.startsWith(member.id + '/')) inFlight.delete(key)
   }
 }

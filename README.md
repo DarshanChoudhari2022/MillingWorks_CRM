@@ -51,7 +51,7 @@ Run `npm run dev` and open [the CRM](http://localhost:5173/crm/). The CRM has it
 
 ### Connect Supabase
 
-1. Run [the CRM migration](supabase/migrations/202612210001_crm.sql) in your Supabase SQL Editor or through your migration workflow.
+1. Apply the [CRM schema](supabase/migrations/202612210001_crm.sql) and then the [workspace summaries](supabase/migrations/202612220001_crm_summaries.sql) in your Supabase SQL Editor or through your migration workflow.
 2. Copy `.env.example` to `.env.local`. Fill in the project URL and **publishable** key. Set the same variables on the deployment host. Choose the workspace currency before issuing documents. GBP is the default.
 3. Disable public sign-ups in Supabase Authentication and create each user's email/password account in **Authentication → Users**. Add a matching CRM member from the SQL Editor. For example, replace the sample email and display name below with the first user's details.
 

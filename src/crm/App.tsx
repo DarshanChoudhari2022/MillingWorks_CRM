@@ -8,7 +8,7 @@ import { demoMembers } from './demo'
 import { CustomerDetails, CustomerEditor, DocumentDetails, DocumentEditor, LeadDetails, LeadEditor, PaymentEditor } from './Forms'
 import { Billing, Customers, Leads, Reports, Team } from './Pages'
 import { canBill, canManageTeam, documentNumber, roles, type BillingDocument, type Command, type Customer, type Lead, type Member, type Workspace } from './model'
-import { currentMember, demoLogin, execute, isDemo, loadCustomerBilling, loadFinance, loadOverview, loadWorkspace, login, logout, onSessionEnded, resetPassword, type Finance, type Overview } from './store'
+import { createWorkspace, currentSession, demoLogin, execute, isDemo, loadCustomerBilling, loadLinkedCustomer, login, logout, onSessionChange, resetPassword, type WorkspaceSession } from './store'
 import { Avatar, Modal } from './ui'
 
 const sections = [
@@ -32,7 +32,8 @@ type Dialog =
 
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : 'Something went wrong. Try again.'
 
-function LoginScreen({ enter, error }: { enter: (member: Member) => void; error: string }) {
+function LoginScreen({ enter, error }: { enter: (session: WorkspaceSession) => void; error: string }) {
+  const { pathname } = useLocation()
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   return <main className="crm-login">
@@ -47,8 +48,10 @@ function LoginScreen({ enter, error }: { enter: (member: Member) => void; error:
         setBusy(true)
         const fields = new FormData(event.currentTarget)
         try {
-          const member = isDemo ? await demoLogin(String(fields.get('role'))) : await login(String(fields.get('email')).trim(), String(fields.get('password')))
-          if (member) enter(member)
+          const session = isDemo
+            ? await demoLogin(String(fields.get('role')))
+            : await login(String(fields.get('email')).trim(), String(fields.get('password')), pathname === '/')
+          if (session) enter(session)
         } catch (cause) {
           setNotice(errorText(cause))
         } finally {
@@ -64,25 +67,31 @@ function LoginScreen({ enter, error }: { enter: (member: Member) => void; error:
 }
 
 export function CrmApp() {
-  const [member, setMember] = useState<Member | null>(null)
+  const [session, setSession] = useState<WorkspaceSession | null>(null)
+  const { pathname } = useLocation()
+  const openOverview = useRef(pathname === '/')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
-    const unsubscribe = onSessionEnded(() => { if (active) setMember(null) })
-    currentMember().then((user) => { if (active) setMember(user) })
+    const unsubscribe = onSessionChange((userId) => {
+      if (active) setSession((current) => current?.member.id === userId ? current : null)
+    })
+    currentSession(openOverview.current).then((user) => { if (active) setSession(user) })
       .catch((cause) => { if (active) setError(errorText(cause)) })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false; unsubscribe() }
   }, [])
   if (loading) return <main className="crm-loading" role="status">Opening workspace…</main>
-  if (!member) return <LoginScreen enter={(user) => { setError(''); setMember(user) }} error={error} />
-  return <WorkspaceView key={member.id} member={member} setMember={setMember} />
+  if (!session) return <LoginScreen enter={(user) => { setError(''); setSession(user) }} error={error} />
+  return <WorkspaceView key={session.member.id} session={session} setSession={setSession} />
 }
 
-function WorkspaceView({ member, setMember }: { member: Member; setMember: (member: Member | null) => void }) {
-  const [loaded, setLoaded] = useState<{ screen: string; data: Workspace; overview?: Overview } | null>(null)
-  const [finance, setFinance] = useState<Finance | null>(null)
+function WorkspaceView({ session, setSession }: { session: WorkspaceSession; setSession: (session: WorkspaceSession | null) => void }) {
+  const { member } = session
+  const [workspace] = useState(() => createWorkspace(member, session))
+  const [, renderWorkspace] = useState(0)
+  const [linkedCustomer, setLinkedCustomer] = useState<Customer | null>(null)
   const [customerBilling, setCustomerBilling] = useState<Pick<Workspace, 'documents' | 'payments'> | null>(null)
   const [reload, setReload] = useState(0)
   const [dialog, setDialog] = useState<Dialog | null>(null)
@@ -94,37 +103,59 @@ function WorkspaceView({ member, setMember }: { member: Member; setMember: (memb
   const location = useLocation()
   const navigate = useNavigate()
   const screen = location.pathname
-  const current = loaded?.screen === screen ? loaded : null
+  const current = workspace.snapshot(screen)
   const data = current?.data
+  const ready = Boolean(current)
+  const finance = workspace.finance.peek() ?? null
   const refresh = () => setReload((value) => value + 1)
 
   useEffect(() => {
     let active = true
     setError('')
-    const request = screen === '/'
-      ? loadOverview(member).then((overview) => ({ screen, data: overview.data, overview }))
-      : loadWorkspace(member, screen).then((data) => ({ screen, data }))
-    request.then((result) => { if (active) setLoaded(result) })
+    workspace.load(screen).then(() => { if (active) renderWorkspace((value) => value + 1) })
       .catch((cause) => { if (active) setError(errorText(cause)) })
     return () => { active = false }
-  }, [member, reload, screen])
+  }, [reload, screen, workspace])
 
   useEffect(() => {
-    if (screen !== '/' || !current || !canBill(member)) return
+    if (!ready || screen !== '/' || !canBill(member)) return
     let active = true
-    loadFinance(member).then((result) => { if (active) setFinance(result) })
+    workspace.finance.load().then(() => { if (active) renderWorkspace((value) => value + 1) })
       .catch((cause) => { if (active) setError(errorText(cause)) })
     return () => { active = false }
-  }, [current, member, screen])
+  }, [member, ready, reload, screen, workspace])
 
   useEffect(() => {
-    if (isDemo || !canBill(member) || screen !== '/' || dialog?.type !== 'customer') return
+    if (!ready || screen !== '/') return
+    const timer = window.setTimeout(() => {
+      for (const path of ['/leads', '/customers']) void workspace.load(path).catch(() => {})
+    }, 120)
+    return () => window.clearTimeout(timer)
+  }, [ready, screen, workspace])
+
+  useEffect(() => {
+    function refreshVisibleWorkspace() {
+      if (document.visibilityState === 'visible') setReload((value) => value + 1)
+    }
+    document.addEventListener('visibilitychange', refreshVisibleWorkspace)
+    return () => document.removeEventListener('visibilitychange', refreshVisibleWorkspace)
+  }, [])
+
+  useEffect(() => {
+    if (isDemo || !canBill(member) || dialog?.type !== 'customer') return
     let active = true
-    setCustomerBilling(null)
     loadCustomerBilling(dialog.entry.id).then((result) => { if (active) setCustomerBilling(result) })
       .catch((cause) => { if (active) setDialogError(errorText(cause)) })
     return () => { active = false }
-  }, [dialog, member, screen])
+  }, [dialog, member])
+
+  useEffect(() => {
+    if (dialog?.type !== 'lead' || dialog.entry.stage !== 'won') return
+    let active = true
+    loadLinkedCustomer(member, dialog.entry).then((result) => { if (active) setLinkedCustomer(result) })
+      .catch((cause) => { if (active) setDialogError(errorText(cause)) })
+    return () => { active = false }
+  }, [dialog, member])
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -138,6 +169,7 @@ function WorkspaceView({ member, setMember }: { member: Member; setMember: (memb
   function open(next: Dialog | null) {
     if (mutating.current) return
     setDialogError('')
+    if (!next) setCustomerBilling(null)
     setDialog(next)
   }
 
@@ -148,7 +180,9 @@ function WorkspaceView({ member, setMember }: { member: Member; setMember: (memb
     setDialogError('')
     try {
       await execute(member, command)
+      workspace.invalidate(command)
       setDialog(null)
+      setCustomerBilling(null)
       setToast(message)
       refresh()
     } catch (cause) {
@@ -160,7 +194,10 @@ function WorkspaceView({ member, setMember }: { member: Member; setMember: (memb
   }
 
   const addLead = () => open({ type: 'editLead' })
-  const showLead = (entry: Lead) => open({ type: 'lead', entry })
+  const showLead = (entry: Lead) => {
+    setLinkedCustomer(null)
+    open({ type: 'lead', entry })
+  }
   const showCustomer = (entry: Customer) => {
     setCustomerBilling(null)
     open({ type: 'customer', entry })
@@ -173,10 +210,20 @@ function WorkspaceView({ member, setMember }: { member: Member; setMember: (memb
           </button>
   )
   const actions = { save, busy, close: () => open(null) }
+  function warm(path: string) {
+    return {
+      onPointerEnter: () => { void workspace.load(path).catch(() => {}) },
+      onFocus: () => { void workspace.load(path).catch(() => {}) },
+    }
+  }
   let dialogContent
   let dialogTitle = ''
   if (dialog && data) {
-    const detailData = customerBilling && screen === '/' ? { ...data, ...customerBilling } : data
+    const relatedBilling = dialog.type === 'customer' || (
+      (dialog.type === 'document' || dialog.type === 'payment') &&
+      customerBilling?.documents.some((item) => item.id === dialog.entry.id)
+    )
+    const detailData = relatedBilling && customerBilling ? { ...data, ...customerBilling } : data
     switch (dialog.type) {
       case 'account':
         dialogTitle = 'Your account'
@@ -186,19 +233,19 @@ function WorkspaceView({ member, setMember }: { member: Member; setMember: (memb
             try {
               const user = await demoLogin(event.target.value)
               navigate('/')
-              setMember(user)
+              setSession(user)
             } catch (cause) { setDialogError(errorText(cause)) }
           }}>{data.members.length > 1 ? data.members.map((item) => <option key={item.id} value={item.id}>{roles[item.role]} · {item.name}</option>)
             : demoMembers.map((item) => <option key={item.id} value={item.id}>{roles[item.role]} · {item.name}</option>)}</select></label>}
           {canManageTeam(member) && <Link className="crm-button crm-button--secondary" to="/team" onClick={actions.close}><UsersThree size={19} /> View team</Link>}
           <button className="crm-button crm-button--secondary" onClick={async () => {
-            try { await logout(); setMember(null); navigate('/') } catch (cause) { setDialogError(errorText(cause)) }
+            try { await logout(); setSession(null); navigate('/') } catch (cause) { setDialogError(errorText(cause)) }
           }}><SignOut size={19} /> Sign out</button>
         </div>
         break
       case 'lead':
         dialogTitle = dialog.entry.practice
-        dialogContent = <LeadDetails {...actions} data={data} lead={dialog.entry} edit={() => open({ type: 'editLead', entry: dialog.entry })} showCustomer={showCustomer} />
+        dialogContent = <LeadDetails {...actions} data={data} lead={dialog.entry} linkedCustomer={linkedCustomer} edit={() => open({ type: 'editLead', entry: dialog.entry })} showCustomer={showCustomer} />
         break
       case 'editLead':
         dialogTitle = dialog.entry ? 'Edit lead' : 'New lead'
@@ -207,7 +254,7 @@ function WorkspaceView({ member, setMember }: { member: Member; setMember: (memb
       case 'customer':
         dialogTitle = dialog.entry.practice
         dialogContent = <>
-          {!isDemo && canBill(member) && screen === '/' && !customerBilling && !dialogError && <p role="status">Loading billing documents…</p>}
+          {!isDemo && canBill(member) && !customerBilling && !dialogError && <p role="status">Loading billing documents…</p>}
           <CustomerDetails data={detailData} customer={dialog.entry} edit={() => open({ type: 'editCustomer', entry: dialog.entry })} showDocument={showDocument} />
         </>
         break
@@ -278,8 +325,8 @@ function WorkspaceView({ member, setMember }: { member: Member; setMember: (memb
       <a className="crm-brand" aria-label="Milling Works website" href={siteUrl + '/'}><MillingWorksLogo decorative /><span>CRM workspace</span></a>
       <nav className="crm-sidebar-nav" aria-label="Workspace">
         <div className="crm-nav-caption">Workspace</div>
-        {allowed.map(({ path, name: label, icon: Icon }) => <NavLink to={path} end key={path}><Icon size={21} />{label}</NavLink>)}
-        {canManageTeam(member) && <><div className="crm-nav-caption crm-nav-caption--spaced">Administration</div><NavLink to="/team"><UsersThree size={21} /> Team</NavLink></>}
+        {allowed.map(({ path, name: label, icon: Icon }) => <NavLink to={path} end key={path} {...warm(path)}><Icon size={21} />{label}</NavLink>)}
+        {canManageTeam(member) && <><div className="crm-nav-caption crm-nav-caption--spaced">Administration</div><NavLink to="/team" {...warm('/team')}><UsersThree size={21} /> Team</NavLink></>}
       </nav>
       <div className="crm-sidebar-bottom">
         {account}
@@ -296,7 +343,10 @@ function WorkspaceView({ member, setMember }: { member: Member; setMember: (memb
       </header>
       <main className="crm-main" id="crm-main" tabIndex={-1}>
         {error && <div className="crm-error" role="alert">{error} <button className="crm-text-link" onClick={() => void refresh()}>Retry</button></div>}
-        {!data && !error && <p role="status">Loading workspace…</p>}
+        {!data && !error && <section>
+          <div className="crm-page-heading"><h1>{screen === '/team' ? 'Team' : allowed.find((item) => item.path === screen)?.name ?? 'Overview'}</h1></div>
+          <div className="crm-panel crm-empty" role="status">Loading records…</div>
+        </section>}
         {data && <Routes>
           <Route index element={current?.overview && <Dashboard overview={current.overview} finance={finance} member={member} newLead={addLead} showLead={showLead} showCustomer={showCustomer} />} />
           <Route path="leads" element={<Leads data={data} member={member} show={showLead} add={addLead} />} />
@@ -308,7 +358,7 @@ function WorkspaceView({ member, setMember }: { member: Member; setMember: (memb
         </Routes>}
       </main>
     </div>
-    <nav className="crm-bottom-nav" aria-label="Workspace">{allowed.map(({ path, mobile, icon: Icon }) => <NavLink key={path} to={path} end><Icon size={22} />{mobile}</NavLink>)}</nav>
+    <nav className="crm-bottom-nav" aria-label="Workspace">{allowed.map(({ path, mobile, icon: Icon }) => <NavLink key={path} to={path} end {...warm(path)}><Icon size={22} />{mobile}</NavLink>)}</nav>
     {toast && <div className="crm-toast" role="status"><CheckCircle size={22} /><span>{toast}</span><button className="crm-icon-button" aria-label="Dismiss message" onClick={() => setToast('')}><X size={16} /></button></div>}
     {dialog && dialogContent && <Modal key={dialog.type} title={dialogTitle} close={actions.close}>
       {dialogError && <div className="crm-error" role="alert">{dialogError}</div>}
