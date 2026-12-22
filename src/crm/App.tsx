@@ -2,6 +2,7 @@ import { Buildings, CaretDown, ChartBar, CheckCircle, House, Kanban, Receipt, Si
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { MillingWorksLogo } from '../brand/MillingWorksLogo'
+import { siteUrl } from '../content/routeMetadata'
 import { Dashboard } from './Dashboard'
 import { demoMembers } from './demo'
 import { CustomerDetails, CustomerEditor, DocumentDetails, DocumentEditor, LeadDetails, LeadEditor, PaymentEditor } from './Forms'
@@ -36,7 +37,7 @@ function LoginScreen({ enter, error }: { enter: (member: Member) => void; error:
   const [busy, setBusy] = useState(false)
   return <main className="crm-login">
     <div className="crm-login-card">
-      <a href="/" aria-label="Milling Works website"><MillingWorksLogo /></a>
+      <a href={siteUrl + '/'} aria-label="Milling Works website"><MillingWorksLogo decorative /></a>
       <h1>Sign in to CRM</h1>
       <p>{isDemo ? 'Choose a role to explore the demo workspace.' : 'Use your Milling Works workspace account.'}</p>
       {(notice || error) && <div className="crm-error" role="alert">{notice || error}</div>}
@@ -274,7 +275,7 @@ function WorkspaceView({ member, setMember }: { member: Member; setMember: (memb
   return <div className="crm-shell">
     <a className="skip-link" href="#crm-main" onClick={(event) => { event.preventDefault(); document.getElementById('crm-main')?.focus() }}>Skip to content</a>
     <aside className="crm-sidebar">
-      <Link className="crm-brand" aria-label="Milling Works CRM overview" to="/"><MillingWorksLogo decorative /><span>CRM workspace</span></Link>
+      <a className="crm-brand" aria-label="Milling Works website" href={siteUrl + '/'}><MillingWorksLogo decorative /><span>CRM workspace</span></a>
       <nav className="crm-sidebar-nav" aria-label="Workspace">
         <div className="crm-nav-caption">Workspace</div>
         {allowed.map(({ path, name: label, icon: Icon }) => <NavLink to={path} end key={path}><Icon size={21} />{label}</NavLink>)}
@@ -283,12 +284,11 @@ function WorkspaceView({ member, setMember }: { member: Member; setMember: (memb
       <div className="crm-sidebar-bottom">
         {account}
         {isDemo && <span className="crm-demo-status"><i /> Demo workspace</span>}
-        <a href="/">Milling Works website <span aria-hidden="true">↗</span></a>
       </div>
     </aside>
     <div className="crm-workspace">
       <header className="crm-topbar">
-        <Link className="crm-mobile-brand" to="/" aria-label="Milling Works CRM overview"><MillingWorksLogo decorative /></Link>
+        <a className="crm-mobile-brand" href={siteUrl + '/'} aria-label="Milling Works website"><MillingWorksLogo decorative /></a>
         <div className="crm-header-actions">
           {isDemo && <span className="crm-mobile-demo">Demo</span>}
           {account}

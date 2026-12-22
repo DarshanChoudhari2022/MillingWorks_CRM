@@ -1,13 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "buildCommand": "npm run build",
+  "buildCommand": "npm run build:crm",
   "outputDirectory": "dist",
   "cleanUrls": true,
   "trailingSlash": false,
   "redirects": [
-    { "source": "/dental-lab", "destination": "/full-service-dental-lab", "permanent": true },
-    { "source": "/services", "destination": "/full-service-dental-lab", "permanent": true },
-    { "source": "/record-auditing", "destination": "/full-service-dental-lab", "permanent": true }
+    { "source": "/", "destination": "/crm", "permanent": false },
+    { "source": "/:page(about|crowns-bridges|dental-implants|full-service-dental-lab|faqs|contact)", "destination": "https://www.millingworks.com/:page", "permanent": true },
+    { "source": "/:page(dental-lab|services|record-auditing)", "destination": "https://www.millingworks.com/full-service-dental-lab", "permanent": true }
   ]
 }

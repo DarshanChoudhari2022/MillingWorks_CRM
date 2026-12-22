@@ -76,7 +76,7 @@ Assign at least one agent before creating a lead or entering a customer directly
 ### Deploy the CRM to Vercel
 
 1. Import `DarshanChoudhari2022/MillingWorks_CRM` from GitHub. Use `main` as the Production Branch and the repository root as the Root Directory.
-2. Keep the Vite preset. The repository's `vercel.json` sets `npm run build` and publishes `dist`.
+2. Keep the Vite preset. The repository's `vercel.json` runs `npm run build:crm` and publishes `dist`.
 3. Under Settings → Environment Variables, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` from your Supabase project. Set `VITE_CRM_CURRENCY` to `GBP` or the currency chosen before issuing documents. Apply these settings to Production.
 4. Deploy or redeploy after saving the variables, then open `/crm` on the deployment URL.
 5. The password reset action uses the `crm-reset-password` Edge Function in Supabase. Deploy it to the Supabase project if setting up a new backend. The browser build uses only the publishable key.

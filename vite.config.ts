@@ -9,7 +9,7 @@ function serveCrmEntry(request: { url?: string }, _response: unknown, next: () =
   next()
 }
 
-export default defineConfig(({ isSsrBuild }) => ({
+export default defineConfig(({ isSsrBuild, mode }) => ({
   plugins: [
     react(),
     {
@@ -20,7 +20,12 @@ export default defineConfig(({ isSsrBuild }) => ({
   ],
   build: {
     rollupOptions: {
-      input: isSsrBuild ? undefined : { website: 'index.html', crm: 'crm.html' },
+      input: isSsrBuild ? undefined : mode === 'crm' ? 'crm.html' : { website: 'index.html', crm: 'crm.html' },
+      output: mode === 'crm' ? {
+        manualChunks(id) {
+          if (id.includes('/node_modules/@supabase/')) return 'supabase'
+        },
+      } : undefined,
     },
   },
   test: {

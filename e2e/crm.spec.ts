@@ -5,6 +5,18 @@ async function openDemo(page: Page) {
   await expect(page.getByRole('heading', { name: /Good (morning|afternoon|evening), Akash/ })).toBeVisible()
 }
 
+test('the CRM logo links to the Milling Works website on desktop, mobile and sign-in', async ({ page }) => {
+  await openDemo(page)
+  const logo = page.getByRole('link', { name: 'Milling Works website', exact: true })
+  await expect(logo).toHaveAttribute('href', 'https://www.millingworks.com/')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(logo).toHaveAttribute('href', 'https://www.millingworks.com/')
+  await page.getByRole('button', { name: 'Your account' }).click()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in to CRM' })).toBeVisible()
+  await expect(logo).toHaveAttribute('href', 'https://www.millingworks.com/')
+})
+
 test('only the Super Admin can open the password reset form', async ({ page }) => {
   await openDemo(page)
   await page.getByRole('link', { name: 'Team' }).click()
