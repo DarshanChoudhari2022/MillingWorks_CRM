@@ -1,5 +1,5 @@
 import { CaretRight, MagnifyingGlass, X } from '@phosphor-icons/react'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { initials } from './model'
 
 export function Avatar({ name, hue = 0 }: { name: string; hue?: number }) {
@@ -27,6 +27,7 @@ export function Search({ value, change, label }: { value: string; change: (value
 }
 
 export function Modal({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+  const titleId = useId()
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const element = dialog.current!
@@ -34,9 +35,9 @@ export function Modal({ title, close, children }: { title: string; close: () => 
     return () => element.close()
   }, [])
 
-  return <dialog className="crm-dialog" ref={dialog} aria-labelledby="crm-dialog-title" onCancel={(event) => { event.preventDefault(); close() }}>
+  return <dialog className="crm-dialog" ref={dialog} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); close() }}>
     <div className="crm-dialog-inner">
-      <div className="crm-dialog-heading"><h2 id="crm-dialog-title">{title}</h2><button className="crm-icon-button" type="button" aria-label="Close" onClick={close}><X size={21} /></button></div>
+      <div className="crm-dialog-heading"><h2 id={titleId}>{title}</h2><button className="crm-icon-button" type="button" aria-label="Close" onClick={close}><X size={21} /></button></div>
       {children}
     </div>
   </dialog>

@@ -8,3 +8,13 @@ test-results/
 .env.local
 .env.*.local
 .vercel/
+android/local.properties
+android/.gradle/
+android/**/build/
+android/capacitor-cordova-android-plugins/
+ios/App/App/public/
+ios/App/App/capacitor.config.json
+ios/App/Pods/
+ios/App/build/
+*.keystore
+*.jks

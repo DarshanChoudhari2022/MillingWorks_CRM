@@ -151,6 +151,13 @@ export function applyDemo(member: Member, command: Command) {
         : item)
       break
     }
+    case 'setMemberName': {
+      if (member.role !== 'super_admin') throw new Error('Only a Super Admin can update team names.')
+      const name = command.name.trim()
+      if (!name || name.length > 100) throw new Error('Enter a name between 1 and 100 characters.')
+      data.members = data.members.map((item) => item.id === command.id ? { ...item, name } : item)
+      break
+    }
   }
   localStorage.setItem(demoKey, JSON.stringify(data))
 }

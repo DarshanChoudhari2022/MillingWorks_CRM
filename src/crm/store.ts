@@ -232,6 +232,7 @@ export function createWorkspace(member: Member, initial?: WorkspaceSession) {
           finance.invalidate()
           break
         case 'setStaffRole':
+        case 'setMemberName':
           collections.members.invalidate()
           break
       }
@@ -285,6 +286,9 @@ export async function execute(member: Member, command: Command) {
       break
     case 'setStaffRole':
       check(await client.rpc('crm_set_staff_role', { member_key: command.id, new_role: command.role }))
+      break
+    case 'setMemberName':
+      check(await client.rpc('crm_set_member_name', { member_key: command.id, new_name: command.name }))
       break
   }
 }

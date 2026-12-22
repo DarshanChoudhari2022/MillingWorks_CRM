@@ -7,12 +7,20 @@
     "dev": "vite",
     "build": "tsc -b && vite build && vite build --ssr src/prerender.tsx --outDir node_modules/.cache/milling-works --emptyOutDir && node scripts/prerender.mjs",
     "build:crm": "tsc -b && vite build --mode crm",
+    "build:native": "npm run build:crm && node scripts/prepare-native.mjs && cap sync",
+    "android": "cap open android",
+    "ios": "cap open ios",
     "preview": "vite preview",
     "test": "vitest",
     "test:run": "vitest run",
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/filesystem": "^8.1.7",
+    "@capacitor/ios": "^8.7.1",
+    "@capacitor/share": "^8.0.4",
     "@phosphor-icons/react": "^2.1.10",
     "@supabase/supabase-js": "^2.120.1",
     "react": "^19.1.0",
@@ -20,6 +28,7 @@
     "react-router-dom": "^7.6.2"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
     "@playwright/test": "^1.53.0",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.3.0",

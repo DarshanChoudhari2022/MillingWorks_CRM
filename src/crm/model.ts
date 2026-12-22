@@ -78,6 +78,7 @@ export type Command =
   | { type: 'invoiceQuote'; id: string }
   | { type: 'recordPayment'; requestId: string; input: PaymentInput }
   | { type: 'setStaffRole'; id: string; role: 'admin' | 'employee' }
+  | { type: 'setMemberName'; id: string; name: string }
 
 export const canBill = (member: Member) => member.role !== 'agent'
 export const canManageTeam = (member: Member) => member.role === 'admin' || member.role === 'super_admin'

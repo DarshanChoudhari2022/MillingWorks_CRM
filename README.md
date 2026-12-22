@@ -51,7 +51,7 @@ Run `npm run dev` and open [the CRM](http://localhost:5173/crm/). The CRM has it
 
 ### Connect Supabase
 
-1. Apply the [CRM schema](supabase/migrations/202612210001_crm.sql) and then the [workspace summaries](supabase/migrations/202612220001_crm_summaries.sql) in your Supabase SQL Editor or through your migration workflow.
+1. Apply the [CRM schema](supabase/migrations/202612210001_crm.sql), [workspace summaries](supabase/migrations/202612220001_crm_summaries.sql), and [team name permission](supabase/migrations/202612230001_crm_member_name.sql) in order in your Supabase SQL Editor or through your migration workflow.
 2. Copy `.env.example` to `.env.local`. Fill in the project URL and **publishable** key. Set the same variables on the deployment host. Choose the workspace currency before issuing documents. GBP is the default.
 3. Disable public sign-ups in Supabase Authentication and create each user's email/password account in **Authentication → Users**. Add a matching CRM member from the SQL Editor. For example, replace the sample email and display name below with the first user's details.
 
@@ -74,6 +74,8 @@ Run `npm run dev` and open [the CRM](http://localhost:5173/crm/). The CRM has it
 Assign at least one agent before creating a lead or entering a customer directly. The assigned agent is copied to the customer as the closing agent when a lead is converted. Use the invoice's **Record payment** action for partial or full payments, and **Print / PDF** for a shareable document. Direct call, email, and WhatsApp actions open the device's corresponding app. Lead forms, messaging automation, and notification delivery can be connected separately.
 
 ### Deploy the CRM to Vercel
+
+For Android builds and iPhone installation, see [the mobile guide](MOBILE.md).
 
 1. Import `DarshanChoudhari2022/MillingWorks_CRM` from GitHub. Use `main` as the Production Branch and the repository root as the Root Directory.
 2. Keep the Vite preset. The repository's `vercel.json` runs `npm run build:crm` and publishes `dist`.

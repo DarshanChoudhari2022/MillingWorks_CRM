@@ -1,0 +1,16 @@
+{
+  "id": "/crm",
+  "name": "Milling Works CRM",
+  "short_name": "Milling Works",
+  "description": "Manage leads, customers, quotations and payments.",
+  "start_url": "/crm",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f7f9",
+  "theme_color": "#102438",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

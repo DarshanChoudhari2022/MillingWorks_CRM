@@ -4,6 +4,7 @@ import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from
 import { MillingWorksLogo } from '../brand/MillingWorksLogo'
 import { siteUrl } from '../content/routeMetadata'
 import { Dashboard } from './Dashboard'
+import { InstallApp } from './InstallApp'
 import { demoMembers } from './demo'
 import { CustomerDetails, CustomerEditor, DocumentDetails, DocumentEditor, LeadDetails, LeadEditor, PaymentEditor } from './Forms'
 import { Billing, Customers, Leads, Reports, Team } from './Pages'
@@ -28,6 +29,7 @@ type Dialog =
   | { type: 'document' | 'payment'; entry: BillingDocument }
   | { type: 'staffRole'; entry: Member }
   | { type: 'password'; entry: Member }
+  | { type: 'name'; entry: Member }
   | { type: 'account' }
 
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : 'Something went wrong. Try again.'
@@ -181,6 +183,9 @@ function WorkspaceView({ session, setSession }: { session: WorkspaceSession; set
     try {
       await execute(member, command)
       workspace.invalidate(command)
+      if (command.type === 'setMemberName' && command.id === member.id) {
+        setSession({ member: { ...member, name: command.name.trim() } })
+      }
       setDialog(null)
       setCustomerBilling(null)
       setToast(message)
@@ -238,6 +243,7 @@ function WorkspaceView({ session, setSession }: { session: WorkspaceSession; set
           }}>{data.members.length > 1 ? data.members.map((item) => <option key={item.id} value={item.id}>{roles[item.role]} · {item.name}</option>)
             : demoMembers.map((item) => <option key={item.id} value={item.id}>{roles[item.role]} · {item.name}</option>)}</select></label>}
           {canManageTeam(member) && <Link className="crm-button crm-button--secondary" to="/team" onClick={actions.close}><UsersThree size={19} /> View team</Link>}
+          <InstallApp />
           <button className="crm-button crm-button--secondary" onClick={async () => {
             try { await logout(); setSession(null); navigate('/') } catch (cause) { setDialogError(errorText(cause)) }
           }}><SignOut size={19} /> Sign out</button>
@@ -283,6 +289,24 @@ function WorkspaceView({ session, setSession }: { session: WorkspaceSession; set
         }}>
           <label>Role<select name="role" defaultValue={dialog.entry.role}><option value="admin">Admin</option><option value="employee">Employee</option></select></label>
           <div className="crm-form-actions"><button className="crm-button" disabled={busy}>Save role</button></div>
+        </form>
+        break
+      case 'name':
+        dialogTitle = 'Edit team member name'
+        dialogContent = <form className="crm-form" onSubmit={(event) => {
+          event.preventDefault()
+          const name = String(new FormData(event.currentTarget).get('name')).trim()
+          if (!name) {
+            setDialogError('Enter a name.')
+            return
+          }
+          void save({ type: 'setMemberName', id: dialog.entry.id, name }, 'Name updated.')
+        }}>
+          <label>Name<input name="name" defaultValue={dialog.entry.name} autoComplete="name" maxLength={100} required /></label>
+          <div className="crm-form-actions">
+            <button type="button" className="crm-button crm-button--secondary" onClick={actions.close}>Cancel</button>
+            <button className="crm-button" disabled={busy}>{busy ? 'Saving…' : 'Save name'}</button>
+          </div>
         </form>
         break
       case 'password':
@@ -353,7 +377,7 @@ function WorkspaceView({ session, setSession }: { session: WorkspaceSession; set
           <Route path="customers" element={<Customers data={data} member={member} show={showCustomer} add={() => open({ type: 'editCustomer' })} />} />
           {canBill(member) && <Route path="billing" element={<Billing data={data} add={(kind) => open({ type: 'createDocument', kind })} show={showDocument} />} />}
           <Route path="reports" element={<Reports data={data} member={member} />} />
-          {canManageTeam(member) && <Route path="team" element={<Team data={data} member={member} manage={(entry) => open({ type: 'staffRole', entry })} reset={(entry) => open({ type: 'password', entry })} />} />}
+          {canManageTeam(member) && <Route path="team" element={<Team data={data} member={member} manage={(entry) => open({ type: 'staffRole', entry })} reset={(entry) => open({ type: 'password', entry })} rename={(entry) => open({ type: 'name', entry })} />} />}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>}
       </main>

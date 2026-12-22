@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { canBill, currency, dateKey, displayDate, documentNumber, documentStatus, money, openLead, paid, reportRows, roles, stages, total, unitScale, type BillingDocument, type Customer, type Lead, type Member, type Workspace } from './model'
 import { Avatar, Empty, PageHeading, RowArrow, Search, Tag } from './ui'
+import { exportCsv } from './export'
 
 export function AddButton({ label, action }: { label: string; action: () => void }) {
   return <button className="crm-button" onClick={action}><Plus size={18} weight="bold" />{label}</button>
@@ -147,6 +148,7 @@ function csvCell(value: string | number) {
 }
 
 export function Reports({ data, member }: { data: Workspace; member: Member }) {
+  const [exportError, setExportError] = useState('')
   const [mode, setMode] = useState<'agent' | 'customer'>('agent')
   const [selection, setSelection] = useState('')
   const [from, setFrom] = useState('')
@@ -162,18 +164,16 @@ export function Reports({ data, member }: { data: Workspace; member: Member }) {
       headings.map((heading, index) => index >= 3 ? `${heading} (${currency})` : heading),
       ...rows.map((row) => [row.name, row.leads, row.customers, ...(scoped ? [row.invoiced / unitScale, row.received / unitScale, row.outstanding / unitScale] : [])]),
     ]
-    const url = URL.createObjectURL(new Blob(['\uFEFF', lines.map((line) => line.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `milling-works-${mode}-report-${dateKey()}.csv`
-    document.body.append(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    setExportError('')
+    void exportCsv(
+      `milling-works-${mode}-report-${dateKey()}.csv`,
+      '\uFEFF' + lines.map((line) => line.map(csvCell).join(',')).join('\r\n'),
+    ).catch(() => setExportError('Could not export the report. Try again.'))
   }
 
   return <>
     <PageHeading title="Reports" description="Review activity by agent or customer and export the results." action={<button className="crm-button" disabled={!rows.length} onClick={download}><FileArrowDown size={19} /> Export CSV</button>} />
+    {exportError && <p role="alert" className="crm-error">{exportError}</p>}
     <section className="crm-panel">
       <div className="crm-tabs" aria-label="Report grouping">{(['agent', 'customer'] as const).map((type) => <button key={type} aria-pressed={mode === type} onClick={() => { setMode(type); setSelection('') }}>{type === 'agent' ? 'By agent' : 'By customer'}</button>)}</div>
       <div className="crm-filters crm-report-filters">
@@ -194,7 +194,7 @@ export function Reports({ data, member }: { data: Workspace; member: Member }) {
   </>
 }
 
-export function Team({ data, member, manage, reset }: { data: Workspace; member: Member; manage: (member: Member) => void; reset: (member: Member) => void }) {
+export function Team({ data, member, manage, reset, rename }: { data: Workspace; member: Member; manage: (member: Member) => void; reset: (member: Member) => void; rename: (member: Member) => void }) {
   return <>
     <PageHeading title="Team" description="View the accounts and roles in your workspace." />
     <div className="crm-panel crm-table-wrap"><table className="crm-table">
@@ -203,6 +203,7 @@ export function Team({ data, member, manage, reset }: { data: Workspace; member:
         <td data-label="Name"><Record name={item.name} subtitle={item.id === member.id ? 'Your account' : ''} index={index} /></td>
         <td data-label="Email">{item.email}</td><td data-label="Role"><Tag tone={item.role === 'agent' ? 'mint' : 'blue'}>{roles[item.role]}</Tag></td>
         {member.role === 'super_admin' && <td><div className="crm-actions">
+          <button className="crm-text-link" onClick={() => rename(item)}>Edit name</button>
           <button className="crm-text-link" onClick={() => reset(item)}>Reset password</button>
           {(item.role === 'admin' || item.role === 'employee') && <button className="crm-text-link" onClick={() => manage(item)}>Change role</button>}
         </div></td>}

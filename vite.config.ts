@@ -10,6 +10,10 @@ function serveCrmEntry(request: { url?: string }, _response: unknown, next: () =
 }
 
 export default defineConfig(({ isSsrBuild, mode }) => ({
+  optimizeDeps: { entries: ['index.html', 'crm.html'] },
+  server: {
+    watch: { ignored: ['**/android/**', '**/ios/**'] },
+  },
   plugins: [
     react(),
     {

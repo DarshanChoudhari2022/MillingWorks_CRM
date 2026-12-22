@@ -4,6 +4,7 @@ import { MillingWorksLogo } from '../brand/MillingWorksLogo'
 import { company } from '../content/company'
 import { contactDetails, currency, dateKey, displayDate, documentNumber, documentStatus, money, paid, relativeDate, stages, total, unitScale, type BillingDocument, type Command, type Contact, type Customer, type Lead, type LeadInput, type Member, type Workspace } from './model'
 import { LeadTag } from './Pages'
+import { printDocument } from './print'
 import { Empty, Tag } from './ui'
 
 type Save = (command: Command, message: string) => Promise<void>
@@ -205,6 +206,7 @@ export function PaymentEditor({ doc, data, close, save, busy }: Actions & { doc:
 }
 
 export function DocumentDetails({ doc, data, payment, save, busy }: Actions & { doc: BillingDocument; data: Workspace; payment: () => void }) {
+  const [printError, setPrintError] = useState('')
   const payments = data.payments.filter((item) => item.invoice_id === doc.id)
   const status = documentStatus(doc, data)
   const billTo = contactDetails(doc.bill_to)
@@ -231,10 +233,14 @@ export function DocumentDetails({ doc, data, payment, save, busy }: Actions & { 
       {doc.notes && <p className="crm-document-notes">{doc.notes}</p>}
     </article>
     <div className="crm-document-meta"><Tag tone={status === 'Paid' || status === 'Invoiced' ? 'mint' : 'blue'}>{status}</Tag></div>
+    {printError && <p className="crm-error" role="alert">{printError}</p>}
     {!!payments.length && <div className="crm-related"><h3>Payments received</h3>{payments.map((item) => <div className="crm-document-link" key={item.id}><strong>{displayDate(item.received_on)} · {item.method}{item.reference ? ` · ${item.reference}` : ''}</strong><span>{money(item.amount)}</span></div>)}</div>}
     {confirm && <p className="crm-confirm">Create a numbered invoice from this quotation with a 30-day payment term?</p>}
     <div className="crm-form-actions">
-      <button className="crm-button crm-button--secondary" onClick={() => window.print()}><Printer size={18} /> Print / PDF</button>
+      <button className="crm-button crm-button--secondary" onClick={() => {
+        setPrintError('')
+        void printDocument().catch(() => setPrintError('Could not open printing. Try again.'))
+      }}><Printer size={18} /> Print / PDF</button>
       {doc.kind === 'invoice' && status !== 'Paid' && <button className="crm-button" onClick={payment}>Record payment</button>}
       {doc.kind === 'quote' && status === 'Open' && <button className="crm-button" disabled={busy} onClick={() => confirm ? void save({ type: 'invoiceQuote', id: doc.id }, 'Invoice created from quotation.') : setConfirm(true)}>{confirm ? 'Confirm invoice' : 'Create invoice'}</button>}
     </div>
